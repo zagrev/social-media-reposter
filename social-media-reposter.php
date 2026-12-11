@@ -3,7 +3,7 @@
  * Plugin Name: Social Media Reposter
  * Plugin URI: https://github.com/zagrev/social-media-reposter
  * Description: Publishes newly published WordPress posts to connected Facebook, Instagram, and TikTok accounts.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Requires at least: 6.4
  * Requires PHP: 8.0
  * Author: Dayton Metro Barbershop Chorus
