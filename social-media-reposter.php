@@ -1,6 +1,7 @@
 <?php
 /**
  * Plugin Name: Social Media Reposter
+ * Plugin URI: https://github.com/zagrev/social-media-reposter
  * Description: Publishes newly published WordPress posts to connected Facebook, Instagram, and TikTok accounts.
  * Version: 1.0.0
  * Requires at least: 6.4
@@ -13,6 +14,20 @@
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
+}
+
+if ( file_exists( __DIR__ . '/vendor/autoload.php' ) ) {
+	require_once __DIR__ . '/vendor/autoload.php';
+}
+
+if (
+	class_exists( \YahnisElsts\PluginUpdateChecker\v5p7\Vcs\GitHubApi::class )
+	&& class_exists( \YahnisElsts\PluginUpdateChecker\v5p7\Vcs\PluginUpdateChecker::class )
+	&& function_exists( 'add_filter' )
+) {
+	$github_api = new \YahnisElsts\PluginUpdateChecker\v5p7\Vcs\GitHubApi( 'https://github.com/zagrev/social-media-reposter' );
+	$github_api->enableReleaseAssets();
+	new \YahnisElsts\PluginUpdateChecker\v5p7\Vcs\PluginUpdateChecker( $github_api, __FILE__ );
 }
 
 require_once __DIR__ . '/includes/class-social-media-reposter.php';

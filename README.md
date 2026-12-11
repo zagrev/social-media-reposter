@@ -33,6 +33,10 @@ Platform access, permission, and account eligibility remain subject to each prov
 
 Each platform is implemented in its own PHP file under `includes/destinations`. A destination implements `Social_Media_Destination`, provides its stable ID and publishing lifecycle, and registers itself with `Social_Media_Reposter`; queueing, status display, and post-editor actions are driven by the registered destinations.
 
+## Updates and packaging
+
+The plugin checks GitHub releases for updates. Run `composer install --no-dev` before packaging a release so the package includes the updater dependency in `vendor/`.
+
 ## Provider documentation
 
 - [Meta Pages API: Posts](https://developers.facebook.com/documentation/pages-api/posts/)

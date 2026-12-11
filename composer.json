@@ -1,0 +1,37 @@
+{
+  "name": "zagrev/social-media-reposter",
+  "description": "Asynchronously publishes WordPress posts to connected social platforms.",
+  "type": "wordpress-plugin",
+  "require": {
+    "yahnis-elsts/plugin-update-checker": "^5.7"
+  },
+  "require-dev": {
+    "dealerdirect/phpcodesniffer-composer-installer": "^1.2",
+    "phpunit/phpunit": "^9.6",
+    "wp-coding-standards/wpcs": "^3.4"
+  },
+  "config": {
+    "allow-plugins": {
+      "dealerdirect/phpcodesniffer-composer-installer": true
+    },
+    "platform": {
+      "php": "8.0.0"
+    },
+    "vendor-dir": "vendor"
+  },
+  "scripts": {
+    "lint": [
+      "php -l social-media-reposter.php",
+      "php -l includes/class-social-media-reposter.php",
+      "php -l includes/destinations/interface-social-media-destination.php",
+      "php -l includes/destinations/class-social-media-meta-destination.php",
+      "php -l includes/destinations/class-social-media-facebook-destination.php",
+      "php -l includes/destinations/class-social-media-instagram-destination.php",
+      "php -l includes/destinations/class-social-media-tiktok-destination.php",
+      "php -l tests/bootstrap.php",
+      "php -l tests/QueueTest.php"
+    ],
+    "lint:cs": "phpcs --standard=WordPress --extensions=php social-media-reposter.php includes",
+    "test": "phpunit"
+  }
+}
