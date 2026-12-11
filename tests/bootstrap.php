@@ -51,6 +51,49 @@ function __( string $text, string $domain = '' ): string {
 	return $text;
 }
 
+function esc_html__( string $text, string $domain = '' ): string {
+	return htmlspecialchars( $text, ENT_QUOTES, 'UTF-8' );
+}
+
+function esc_html_e( string $text, string $domain = '' ): void {
+	echo esc_html__( $text, $domain );
+}
+
+function esc_html( string $text ): string {
+	return htmlspecialchars( $text, ENT_QUOTES, 'UTF-8' );
+}
+
+function esc_attr( string $text ): string {
+	return htmlspecialchars( $text, ENT_QUOTES, 'UTF-8' );
+}
+
+function checked( $checked, $current = true, bool $display = true ): string {
+	$result = (string) $checked === (string) $current ? 'checked="checked"' : '';
+	if ( $display ) {
+		echo $result;
+	}
+	return $result;
+}
+
+function wp_nonce_field( string $action, string $name ): void {
+	echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="nonce">';
+}
+
+function wp_unslash( $value ) {
+	if ( is_array( $value ) ) {
+		return array_map( 'wp_unslash', $value );
+	}
+	return is_string( $value ) ? stripslashes( $value ) : $value;
+}
+
+function wp_verify_nonce( string $nonce, string $action ): bool {
+	return $GLOBALS['social_media_reposter_test_state']['nonce_valid'] ?? true;
+}
+
+function current_user_can( string $capability, ...$args ): bool {
+	return $GLOBALS['social_media_reposter_test_state']['current_user_can'] ?? true;
+}
+
 function sanitize_text_field( $value ): string {
 	return trim( (string) $value );
 }

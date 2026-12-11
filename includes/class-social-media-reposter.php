@@ -15,13 +15,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @package Social_Media_Reposter
  */
 final class Social_Media_Reposter {
-	const OPTION         = 'social_media_reposter_options';
-	const SETTINGS_GROUP = 'social_media_reposter';
-	const SETTINGS_PAGE  = 'social-media-reposter';
-	const CRON_HOOK      = 'social_media_reposter_publish';
-	const POST_META      = '_social_media_reposter_status';
-	const LOCK_META      = '_social_media_reposter_lock';
-	const META_VERSION   = 'v27.0';
+	const OPTION            = 'social_media_reposter_options';
+	const SETTINGS_GROUP    = 'social_media_reposter';
+	const SETTINGS_PAGE     = 'social-media-reposter';
+	const CRON_HOOK         = 'social_media_reposter_publish';
+	const POST_META         = '_social_media_reposter_status';
+	const POST_TARGETS_META = '_social_media_reposter_targets';
+	const LOCK_META         = '_social_media_reposter_lock';
+	const META_VERSION      = 'v27.0';
 
 	/**
 	 * Registered social publishing destinations, keyed by their stable IDs.
@@ -39,9 +40,10 @@ final class Social_Media_Reposter {
 		add_action( 'admin_post_social_media_reposter_connect', array( $this, 'start_connection' ) );
 		add_action( 'admin_post_social_media_reposter_disconnect', array( $this, 'disconnect_account' ) );
 		add_action( 'rest_api_init', array( $this, 'register_oauth_route' ) );
-		add_action( 'transition_post_status', array( $this, 'queue_new_post' ), 10, 3 );
+		add_action( 'wp_after_insert_post', array( $this, 'queue_new_post_after_insert' ), 10, 3 );
 		add_action( self::CRON_HOOK, array( $this, 'process_queue' ), 10, 1 );
 		add_action( 'add_meta_boxes_post', array( $this, 'add_post_meta_box' ) );
+		add_action( 'save_post_post', array( $this, 'save_post_preferences' ), 10, 2 );
 	}
 
 	/**
@@ -118,6 +120,10 @@ final class Social_Media_Reposter {
 			}
 		}
 
+		$options['reposter_enabled'] = array_key_exists( 'reposter_enabled', $input )
+			? is_scalar( $input['reposter_enabled'] ) && '1' === (string) $input['reposter_enabled']
+			: ( ! array_key_exists( 'reposter_enabled', $options ) || ! empty( $options['reposter_enabled'] ) );
+
 		$enabled            = isset( $input['enabled'] ) && is_array( $input['enabled'] ) ? $input['enabled'] : array();
 		$options['enabled'] = array();
 		foreach ( array_keys( $this->destinations ) as $provider ) {
@@ -168,18 +174,29 @@ final class Social_Media_Reposter {
 			<?php endif; ?>
 			<?php $this->render_connection_error( $options, 'meta' ); ?>
 			<?php $this->render_connection_error( $options, 'tiktok' ); ?>
-			<p><?php esc_html_e( 'New standard posts are queued when first published. Facebook and Instagram are approved automatically; TikTok waits for a creator-facing review and explicit consent. Failed posts are recorded on the post editor screen.', 'social-media-reposter' ); ?></p>
+			<p><?php esc_html_e( 'Choose whether reposting is available overall and which destinations are enabled. For each post, select the destinations to use before publishing. Facebook and Instagram are approved automatically; TikTok waits for a creator-facing review and explicit consent.', 'social-media-reposter' ); ?></p>
 			<form method="post" action="options.php">
 				<?php settings_fields( self::SETTINGS_GROUP ); ?>
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Publish to', 'social-media-reposter' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Reposting', 'social-media-reposter' ); ?></th>
+						<td>
+							<input type="hidden" name="<?php echo esc_attr( self::OPTION ); ?>[reposter_enabled]" value="0">
+							<label>
+								<input type="checkbox" name="<?php echo esc_attr( self::OPTION ); ?>[reposter_enabled]" value="1" <?php checked( ! array_key_exists( 'reposter_enabled', $options ) || ! empty( $options['reposter_enabled'] ) ); ?>>
+								<?php esc_html_e( 'Enable social reposting for newly published posts', 'social-media-reposter' ); ?>
+							</label>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Enabled destinations', 'social-media-reposter' ); ?></th>
 						<td>
 							<?php
+							$enabled_destinations = isset( $options['enabled'] ) && is_array( $options['enabled'] ) ? $options['enabled'] : array();
 							foreach ( $this->destinations as $provider => $destination ) :
 								?>
 								<label>
-									<input type="checkbox" name="<?php echo esc_attr( self::OPTION ); ?>[enabled][<?php echo esc_attr( $provider ); ?>]" value="1" <?php checked( ! empty( $options['enabled'][ $provider ] ) ); ?>>
+									<input type="checkbox" name="<?php echo esc_attr( self::OPTION ); ?>[enabled][<?php echo esc_attr( $provider ); ?>]" value="1" <?php checked( ! empty( $enabled_destinations[ $provider ] ) ); ?>>
 											<?php echo esc_html( $destination->get_label() ); ?>
 								</label><br>
 							<?php endforeach; ?>
@@ -602,12 +619,22 @@ final class Social_Media_Reposter {
 			return;
 		}
 		$options = $this->get_options();
-		$enabled = isset( $options['enabled'] ) && is_array( $options['enabled'] ) ? $options['enabled'] : array();
-		$targets = array_values(
+		if ( array_key_exists( 'reposter_enabled', $options ) && empty( $options['reposter_enabled'] ) ) {
+			return;
+		}
+
+		$enabled          = isset( $options['enabled'] ) && is_array( $options['enabled'] ) ? $options['enabled'] : array();
+		$selected_targets = metadata_exists( 'post', $post->ID, self::POST_TARGETS_META )
+			? get_post_meta( $post->ID, self::POST_TARGETS_META, true )
+			: array_keys( array_filter( $enabled ) );
+		$selected_targets = is_array( $selected_targets )
+			? array_map( 'sanitize_key', array_filter( $selected_targets, 'is_scalar' ) )
+			: array();
+		$targets          = array_values(
 			array_filter(
 				array_keys( $this->destinations ),
-				static function ( $target ) use ( $enabled ) {
-					return ! empty( $enabled[ $target ] );
+				static function ( $target ) use ( $enabled, $selected_targets ) {
+					return ! empty( $enabled[ $target ] ) && in_array( $target, $selected_targets, true );
 				}
 			)
 		);
@@ -643,6 +670,18 @@ final class Social_Media_Reposter {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Queue a newly published post after its editor preferences have been saved.
+	 *
+	 * @param WP_Post      $post Post object.
+	 * @param bool         $update Whether this is an update.
+	 * @param WP_Post|null $post_before Post object before the update.
+	 */
+	public function queue_new_post_after_insert( WP_Post $post, bool $update, ?WP_Post $post_before ): void {
+		$old_status = $update && $post_before instanceof WP_Post ? $post_before->post_status : 'new';
+		$this->queue_new_post( $post->post_status, $old_status, $post );
 	}
 
 	/**
@@ -975,30 +1014,105 @@ final class Social_Media_Reposter {
 	 * @param WP_Post $post Post object.
 	 */
 	public function render_post_meta_box( WP_Post $post ): void {
+		$options              = $this->get_options();
+		$enabled_destinations = isset( $options['enabled'] ) && is_array( $options['enabled'] ) ? $options['enabled'] : array();
+		$reposter_enabled     = ! array_key_exists( 'reposter_enabled', $options ) || ! empty( $options['reposter_enabled'] );
+		$active_destinations  = array();
+		if ( $reposter_enabled ) {
+			foreach ( $this->destinations as $provider => $destination ) {
+				if ( ! empty( $enabled_destinations[ $provider ] ) ) {
+					$active_destinations[ $provider ] = $destination;
+				}
+			}
+		}
+
+		$targets_meta_exists = metadata_exists( 'post', $post->ID, self::POST_TARGETS_META );
+		$selected_targets    = $targets_meta_exists
+			? get_post_meta( $post->ID, self::POST_TARGETS_META, true )
+			: array_keys( $active_destinations );
+		$selected_targets    = is_array( $selected_targets ) ? $selected_targets : array();
+		$selected_targets    = array_intersect( $selected_targets, array_keys( $active_destinations ) );
+
+		if ( empty( $active_destinations ) ) {
+			esc_html_e( 'Reposting is disabled or no destinations are enabled in Social Media Reposter settings.', 'social-media-reposter' );
+		} else {
+			wp_nonce_field( 'social_media_reposter_save_post_preferences', 'social_media_reposter_nonce' );
+			echo '<fieldset><legend><strong>' . esc_html__( 'Repost this post to', 'social-media-reposter' ) . '</strong></legend>';
+			foreach ( $active_destinations as $provider => $destination ) {
+				echo '<label><input type="checkbox" name="social_media_reposter_targets[]" value="' . esc_attr( $provider ) . '" ' . checked( in_array( $provider, $selected_targets, true ), true, false ) . '> ' . esc_html( $destination->get_label() ) . '</label><br>';
+			}
+			echo '<p class="description">' . esc_html__( 'These choices apply when this post is first published.', 'social-media-reposter' ) . '</p></fieldset>';
+		}
+
 		$statuses = get_post_meta( $post->ID, self::POST_META, true );
-		if ( ! is_array( $statuses ) || empty( $statuses ) ) {
+		$statuses = is_array( $statuses ) ? $statuses : array();
+		if ( empty( $statuses ) ) {
 			esc_html_e( 'This post has not been queued for social publishing.', 'social-media-reposter' );
-			return;
+		} else {
+			echo '<ul>';
+			foreach ( $statuses as $provider => $item ) {
+				if ( ! is_array( $item ) ) {
+					continue;
+				}
+				echo '<li><strong>' . esc_html( ucfirst( $provider ) ) . ':</strong> ' . esc_html( $item['status'] ?? '' );
+				if ( ! empty( $item['message'] ) ) {
+					echo '<br>' . esc_html( $item['message'] );
+				}
+				if ( ! empty( $item['last_error'] ) ) {
+					echo '<br>' . esc_html( $item['last_error'] );
+				}
+				echo '</li>';
+			}
+			echo '</ul>';
 		}
-		echo '<ul>';
-		foreach ( $statuses as $provider => $item ) {
-			if ( ! is_array( $item ) ) {
-				continue;
-			}
-			echo '<li><strong>' . esc_html( ucfirst( $provider ) ) . ':</strong> ' . esc_html( $item['status'] ?? '' );
-			if ( ! empty( $item['message'] ) ) {
-				echo '<br>' . esc_html( $item['message'] );
-			}
-			if ( ! empty( $item['last_error'] ) ) {
-				echo '<br>' . esc_html( $item['last_error'] );
-			}
-			echo '</li>';
-		}
-		echo '</ul>';
+
 		foreach ( $this->destinations as $provider => $destination ) {
 			$item = isset( $statuses[ $provider ] ) && is_array( $statuses[ $provider ] ) ? $statuses[ $provider ] : array();
 			$destination->render_post_action( $this, $post, $item );
 		}
+	}
+
+	/**
+	 * Save the selected destinations for a standard post.
+	 *
+	 * @param int     $post_id Post ID.
+	 * @param WP_Post $post Post object.
+	 */
+	public function save_post_preferences( int $post_id, WP_Post $post ): void {
+		if ( 'post' !== $post->post_type || wp_is_post_revision( $post_id ) ) {
+			return;
+		}
+		if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+			return;
+		}
+		if (
+			! isset( $_POST['social_media_reposter_nonce'] )
+			|| ! is_string( $_POST['social_media_reposter_nonce'] )
+			|| ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['social_media_reposter_nonce'] ) ), 'social_media_reposter_save_post_preferences' )
+			|| ! current_user_can( 'edit_post', $post_id )
+		) {
+			return;
+		}
+
+		$post_data = wp_unslash( $_POST );
+		$targets   = isset( $post_data['social_media_reposter_targets'] ) && is_array( $post_data['social_media_reposter_targets'] )
+			? $post_data['social_media_reposter_targets']
+			: array();
+		$targets   = array_map(
+			'sanitize_key',
+			array_filter( $targets, 'is_scalar' )
+		);
+		$targets   = array_values(
+			array_unique(
+				array_filter(
+					$targets,
+					function ( $target ) {
+						return isset( $this->destinations[ $target ] );
+					}
+				)
+			)
+		);
+		update_post_meta( $post_id, self::POST_TARGETS_META, $targets );
 	}
 
 	/**
