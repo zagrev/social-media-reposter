@@ -38,7 +38,7 @@ final class QueueTest extends TestCase {
 
 	protected function setUp(): void {
 		$GLOBALS['social_media_reposter_test_state'] = array(
-			'options'       => array(
+			'options'          => array(
 				Social_Media_Reposter::OPTION => array(
 					'enabled' => array(
 						'facebook'  => true,
@@ -47,14 +47,17 @@ final class QueueTest extends TestCase {
 					),
 				),
 			),
-			'posts'            => array(),
-			'post_meta'     => array(),
-			'scheduled'     => array(),
-			'revisions'     => array(),
+			'posts'             => array(),
+			'post_meta'         => array(),
+			'scheduled'         => array(),
+			'revisions'         => array(),
 			'activation_hooks' => $GLOBALS['social_media_reposter_test_state']['activation_hooks'],
 			'option_autoload'  => array(),
-			'fail_schedule' => false,
+			'fail_schedule'     => false,
+			'nonce_valid'       => true,
+			'current_user_can' => true,
 		);
+		$_POST                        = array();
 		$this->plugin                  = new Social_Media_Reposter();
 		Social_Media_Facebook_Destination::register_with( $this->plugin );
 		Social_Media_Instagram_Destination::register_with( $this->plugin );
@@ -107,6 +110,111 @@ final class QueueTest extends TestCase {
 		self::assertSame( 'awaiting_review', $statuses['tiktok']['status'] );
 		self::assertNotEmpty( $statuses['facebook']['message'] );
 		self::assertSame( array(), $GLOBALS['social_media_reposter_test_state']['scheduled'] );
+	}
+
+	public function test_post_editor_choices_queue_only_selected_enabled_destinations(): void {
+		$post            = new WP_Post();
+		$post->ID        = 30;
+		$post->post_type = 'post';
+		$post->post_status        = 'publish';
+		$post_before              = new WP_Post();
+		$post_before->post_status = 'draft';
+		$_POST                    = array(
+			'social_media_reposter_nonce'   => 'valid',
+			'social_media_reposter_targets' => array( 'facebook', 'tiktok', 'unknown' ),
+		);
+
+		$this->plugin->save_post_preferences( $post->ID, $post );
+		$this->plugin->queue_new_post_after_insert( $post, true, $post_before );
+
+		$statuses = $GLOBALS['social_media_reposter_test_state']['post_meta'][30][ Social_Media_Reposter::POST_META ];
+		self::assertSame( array( 'facebook', 'tiktok' ), array_keys( $statuses ) );
+		self::assertSame( array( 'facebook', 'tiktok' ), $GLOBALS['social_media_reposter_test_state']['post_meta'][30][ Social_Media_Reposter::POST_TARGETS_META ] );
+	}
+
+	public function test_empty_post_editor_choices_disable_reposting_for_that_post(): void {
+		$post            = new WP_Post();
+		$post->ID        = 31;
+		$post->post_type = 'post';
+		$_POST            = array( 'social_media_reposter_nonce' => 'valid' );
+
+		$this->plugin->save_post_preferences( $post->ID, $post );
+		$this->plugin->queue_new_post( 'publish', 'draft', $post );
+
+		self::assertSame( array(), $GLOBALS['social_media_reposter_test_state']['post_meta'][31][ Social_Media_Reposter::POST_TARGETS_META ] );
+		self::assertArrayNotHasKey( Social_Media_Reposter::POST_META, $GLOBALS['social_media_reposter_test_state']['post_meta'][31] );
+		self::assertSame( array(), $GLOBALS['social_media_reposter_test_state']['scheduled'] );
+	}
+
+	public function test_global_reposter_switch_disables_queueing(): void {
+		$GLOBALS['social_media_reposter_test_state']['options'][ Social_Media_Reposter::OPTION ]['reposter_enabled'] = false;
+		$post            = new WP_Post();
+		$post->ID        = 32;
+		$post->post_type = 'post';
+
+		$this->plugin->queue_new_post( 'publish', 'draft', $post );
+
+		self::assertSame( array(), $GLOBALS['social_media_reposter_test_state']['post_meta'] );
+		self::assertSame( array(), $GLOBALS['social_media_reposter_test_state']['scheduled'] );
+	}
+
+	public function test_global_destination_switch_overrides_a_post_selection(): void {
+		$GLOBALS['social_media_reposter_test_state']['options'][ Social_Media_Reposter::OPTION ]['enabled']['tiktok'] = false;
+		$post            = new WP_Post();
+		$post->ID        = 34;
+		$post->post_type = 'post';
+		$_POST            = array(
+			'social_media_reposter_nonce'   => 'valid',
+			'social_media_reposter_targets' => array( 'tiktok' ),
+		);
+
+		$this->plugin->save_post_preferences( $post->ID, $post );
+		$this->plugin->queue_new_post( 'publish', 'draft', $post );
+
+		self::assertSame( array( 'tiktok' ), $GLOBALS['social_media_reposter_test_state']['post_meta'][34][ Social_Media_Reposter::POST_TARGETS_META ] );
+		self::assertArrayNotHasKey( Social_Media_Reposter::POST_META, $GLOBALS['social_media_reposter_test_state']['post_meta'][34] );
+		self::assertSame( array(), $GLOBALS['social_media_reposter_test_state']['scheduled'] );
+	}
+
+	public function test_editor_meta_box_displays_destination_choices_before_first_publish(): void {
+		$post     = new WP_Post();
+		$post->ID = 33;
+
+		ob_start();
+		$this->plugin->render_post_meta_box( $post );
+		$markup = ob_get_clean();
+
+		self::assertStringContainsString( 'social_media_reposter_targets[]', $markup );
+		self::assertStringContainsString( 'value="facebook" checked="checked"', $markup );
+		self::assertStringContainsString( 'value="instagram" checked="checked"', $markup );
+		self::assertStringContainsString( 'value="tiktok" checked="checked"', $markup );
+	}
+
+	public function test_editor_meta_box_hides_globally_disabled_destinations(): void {
+		$GLOBALS['social_media_reposter_test_state']['options'][ Social_Media_Reposter::OPTION ]['enabled']['instagram'] = false;
+		$post     = new WP_Post();
+		$post->ID = 35;
+
+		ob_start();
+		$this->plugin->render_post_meta_box( $post );
+		$markup = ob_get_clean();
+
+		self::assertStringContainsString( 'value="facebook"', $markup );
+		self::assertStringNotContainsString( 'value="instagram"', $markup );
+		self::assertStringContainsString( 'value="tiktok"', $markup );
+	}
+
+	public function test_editor_meta_box_hides_all_choices_when_reposting_is_globally_disabled(): void {
+		$GLOBALS['social_media_reposter_test_state']['options'][ Social_Media_Reposter::OPTION ]['reposter_enabled'] = false;
+		$post     = new WP_Post();
+		$post->ID = 36;
+
+		ob_start();
+		$this->plugin->render_post_meta_box( $post );
+		$markup = ob_get_clean();
+
+		self::assertStringNotContainsString( 'social_media_reposter_targets[]', $markup );
+		self::assertStringContainsString( 'Reposting is disabled', $markup );
 	}
 
 	public function test_registered_destination_is_queued_through_generic_registry(): void {

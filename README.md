@@ -8,7 +8,7 @@ A standalone WordPress plugin that queues newly published standard posts for Fac
 2. Use HTTPS on the WordPress site. In **Settings > Social Media Reposter**, enter the credentials for your Meta and TikTok developer apps, then save.
 3. Add the displayed callback URLs to each developer app exactly as shown.
 4. Connect your Facebook Page and TikTok account. Select the Meta Page to use.
-5. Enable the platforms to publish to and save the settings.
+5. Enable reposting overall, enable the destinations to use, and save the settings.
 
 The plugin stores app credentials and authorization tokens in the WordPress options table. Restrict administrator access and protect database backups. Disconnecting an account removes its saved tokens from this site; it does not revoke the app in the social platform's account settings.
 
@@ -21,7 +21,7 @@ Platform access, permission, and account eligibility remain subject to each prov
 
 ## Publishing behavior
 
-- Only a transition of a standard WordPress post into `publish` queues work. Facebook and Instagram are approved automatically; TikTok waits for an administrator to review and approve the post. Later edits and republishing an already queued post do not create duplicate submissions.
+- Reposting is controlled by an overall switch and a switch for each destination in settings. The post editor shows an on/off choice only for globally enabled destinations; by default, these are selected. Only destinations enabled overall, globally, and on the post are queued when a standard WordPress post is first published. Facebook and Instagram are approved automatically; TikTok waits for an administrator to review and approve the post. Later edits and republishing an already queued post do not create duplicate submissions.
 - The title, excerpt (or a short content fallback), and permalink form the caption.
 - Facebook uses the featured image when present; otherwise it publishes a link post.
 - Instagram uses the featured JPEG and requires the connected professional account.
