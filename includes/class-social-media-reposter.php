@@ -40,7 +40,7 @@ final class Social_Media_Reposter {
 		add_action( 'admin_post_social_media_reposter_connect', array( $this, 'start_connection' ) );
 		add_action( 'admin_post_social_media_reposter_disconnect', array( $this, 'disconnect_account' ) );
 		add_action( 'rest_api_init', array( $this, 'register_oauth_route' ) );
-		add_action( 'wp_after_insert_post', array( $this, 'queue_new_post_after_insert' ), 10, 3 );
+		add_action( 'wp_after_insert_post', array( $this, 'queue_new_post_after_insert' ), 10, 4 );
 		add_action( self::CRON_HOOK, array( $this, 'process_queue' ), 10, 1 );
 		add_action( 'add_meta_boxes_post', array( $this, 'add_post_meta_box' ) );
 		add_action( 'save_post_post', array( $this, 'save_post_preferences' ), 10, 2 );
@@ -675,11 +675,12 @@ final class Social_Media_Reposter {
 	/**
 	 * Queue a newly published post after its editor preferences have been saved.
 	 *
+	 * @param int          $post_id Post ID.
 	 * @param WP_Post      $post Post object.
 	 * @param bool         $update Whether this is an update.
 	 * @param WP_Post|null $post_before Post object before the update.
 	 */
-	public function queue_new_post_after_insert( WP_Post $post, bool $update, ?WP_Post $post_before ): void {
+	public function queue_new_post_after_insert( int $post_id, WP_Post $post, bool $update, ?WP_Post $post_before ): void {
 		$old_status = $update && $post_before instanceof WP_Post ? $post_before->post_status : 'new';
 		$this->queue_new_post( $post->post_status, $old_status, $post );
 	}

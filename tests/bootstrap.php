@@ -35,7 +35,9 @@ $GLOBALS['social_media_reposter_test_state'] = array(
 	'fail_schedule' => false,
 );
 
-function add_action( ...$args ): void {}
+function add_action( string $hook, callable $callback, int $priority = 10, int $accepted_args = 1 ): void {
+	$GLOBALS['social_media_reposter_test_state']['actions'][ $hook ][] = compact( 'callback', 'priority', 'accepted_args' );
+}
 
 function register_activation_hook( string $file, callable $callback ): void {
 	$GLOBALS['social_media_reposter_test_state']['activation_hooks'][ $file ] = $callback;

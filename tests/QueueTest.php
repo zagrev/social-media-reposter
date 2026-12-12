@@ -125,11 +125,33 @@ final class QueueTest extends TestCase {
 		);
 
 		$this->plugin->save_post_preferences( $post->ID, $post );
-		$this->plugin->queue_new_post_after_insert( $post, true, $post_before );
+		$hook = $GLOBALS['social_media_reposter_test_state']['actions']['wp_after_insert_post'][0];
+		call_user_func_array( $hook['callback'], array_slice( array( $post->ID, $post, true, $post_before ), 0, $hook['accepted_args'] ) );
 
 		$statuses = $GLOBALS['social_media_reposter_test_state']['post_meta'][30][ Social_Media_Reposter::POST_META ];
 		self::assertSame( array( 'facebook', 'tiktok' ), array_keys( $statuses ) );
 		self::assertSame( array( 'facebook', 'tiktok' ), $GLOBALS['social_media_reposter_test_state']['post_meta'][30][ Social_Media_Reposter::POST_TARGETS_META ] );
+	}
+
+	public function test_after_insert_hook_queues_new_posts_but_not_edits_of_published_posts(): void {
+		$post              = new WP_Post();
+		$post->ID          = 37;
+		$post->post_status = 'publish';
+		$hook              = $GLOBALS['social_media_reposter_test_state']['actions']['wp_after_insert_post'][0];
+		$args              = array( $post->ID, $post, false, null );
+
+		call_user_func_array( $hook['callback'], array_slice( $args, 0, $hook['accepted_args'] ) );
+
+		self::assertCount( 1, $GLOBALS['social_media_reposter_test_state']['scheduled'] );
+		self::assertSame( 'queued', get_post_meta( 37, Social_Media_Reposter::POST_META, true )['facebook']['status'] );
+
+		$post_before = clone $post;
+		$post->ID    = 38;
+		$args        = array( $post->ID, $post, true, $post_before );
+		call_user_func_array( $hook['callback'], array_slice( $args, 0, $hook['accepted_args'] ) );
+
+		self::assertFalse( metadata_exists( 'post', 38, Social_Media_Reposter::POST_META ) );
+		self::assertCount( 1, $GLOBALS['social_media_reposter_test_state']['scheduled'] );
 	}
 
 	public function test_empty_post_editor_choices_disable_reposting_for_that_post(): void {
